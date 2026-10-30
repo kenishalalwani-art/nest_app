@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* N.E.S.T. design tokens: forest green, warm cream, muted teal. Light by default, dark follows the OS. */
+:root {
+  --bg: #f6f1e4;
+  --card: #fffdf6;
+  --ink: #1c2b24;
+  --mut: #5d6b63;
+  --g: #1f4d3a;
+  --btn: #1f4d3a;
+  --t: #4f8f8b;
+  --bd: #ddd5be;
+  --warn: #b4541a;
+  --ok: #1f7a4d;
+  --bad: #a63232;
+  --hero: linear-gradient(135deg, #1f4d3a, #2f6b5a);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111a16;
+    --card: #1a2520;
+    --ink: #ece8da;
+    --mut: #9fb0a6;
+    --g: #7cc4a0;
+    --btn: #2d6a50;
+    --t: #6fb3ae;
+    --bd: #2f3d36;
+    --warn: #e29a5f;
+    --ok: #6fcf9b;
+    --bad: #e27a7a;
+    --hero: linear-gradient(135deg, #17372a, #1f4d45);
+    color-scheme: dark;
+  }
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md bg-btn px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-outline {
+    @apply inline-flex items-center justify-center rounded-md border border-forest bg-transparent px-4 py-2 text-sm font-medium text-forest transition hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center rounded-md bg-bad px-4 py-2 text-sm font-medium text-white transition hover:opacity-90;
+  }
+  .field {
+    @apply w-full rounded-md border border-line bg-cream px-3 py-2 text-sm text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal;
+  }
+  .label {
+    @apply mb-1 mt-3 block text-xs font-medium text-mute;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-card p-4;
+  }
+}
