@@ -1,166 +1,144 @@
 import { useState } from 'react'
-import { listDonation } from '../lib/commands'
-import { DONOR_NAME, HOUR } from '../lib/config'
-import { fromLocalInput, toLocalInput } from '../lib/format'
+import type { FormEvent } from 'react'
+import { api } from '../lib/api'
+import { HOUR } from '../lib/config'
+import { localInputToIso, toLocalInput } from '../lib/format'
 import { parseDonationText, SAMPLE_TEXT } from '../lib/parser'
 import { FOOD_CATEGORIES, UNITS } from '../lib/types'
-import type { DietType, FoodCategory, Storage } from '../lib/types'
-import { useStore } from '../state/StoreProvider'
-import { ErrorText, Muted } from './ui'
+import type { DietType, FoodCategory, Organisation, Storage } from '../lib/types'
+import { useWorkspace } from '../state/workspace-context'
+import LocationPicker from './LocationPicker'
+import type { Loc } from './LocationPicker'
+import { ErrorText, Muted, Notice } from './ui'
 
-export default function DonationForm() {
-  const { run } = useStore()
+export default function DonationForm({ org, onCreated }: { org: Organisation; onCreated: (id: string) => void }) {
+  const { act, now } = useWorkspace()
   const [text, setText] = useState('')
-  const [aiNote, setAiNote] = useState<{ notes: string[] } | null>(null)
+  const [notes, setNotes] = useState<string[]>([])
   const [food, setFood] = useState('')
   const [category, setCategory] = useState<FoodCategory>('Cooked meals')
   const [diet, setDiet] = useState<DietType>('Vegetarian')
-  const [storage, setStorage] = useState<Storage>('ambient')
   const [qty, setQty] = useState('')
   const [unit, setUnit] = useState<string>('portions')
-  const [prep, setPrep] = useState(() => toLocalInput(Date.now() - 3 * HOUR))
-  const [deadline, setDeadline] = useState(() => toLocalInput(Date.now() + 4 * HOUR))
-  const [address, setAddress] = useState(`${DONOR_NAME}, C-Scheme, Jaipur`)
+  const [prep, setPrep] = useState(toLocalInput(now - HOUR))
+  const [deadline, setDeadline] = useState(toLocalInput(now + 4 * HOUR))
+  const [storage, setStorage] = useState<Storage>('ambient')
   const [handling, setHandling] = useState('')
-  const [description, setDescription] = useState('')
+  const [loc, setLoc] = useState<Loc>({ lat: org.latitude, lng: org.longitude, address: org.address ?? '' })
+  const [useOrgLoc, setUseOrgLoc] = useState(true)
   const [confirmed, setConfirmed] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   function extract() {
     const p = parseDonationText(text, Date.now())
-    if (p.qty !== undefined) setQty(String(p.qty))
-    if (p.unit) setUnit(p.unit)
+    if (p.food) setFood(p.food)
+    if (p.qty) setQty(String(p.qty))
+    if (p.unit && (UNITS as readonly string[]).includes(p.unit)) setUnit(p.unit)
     setDiet(p.diet)
-    setFood(p.food ?? '')
     setCategory(p.category)
-    if (p.preparedAt !== undefined) setPrep(toLocalInput(p.preparedAt))
-    if (p.deadline !== undefined) setDeadline(toLocalInput(p.deadline))
     setStorage(p.storage)
     if (p.handling) setHandling(p.handling)
-    setDescription(p.description)
-    setConfirmed(false)
-    setAiNote({ notes: p.notes })
+    if (p.preparedAt) setPrep(toLocalInput(p.preparedAt))
+    if (p.deadline) setDeadline(toLocalInput(p.deadline))
+    setNotes(p.notes)
   }
 
-  function submit() {
-    const err = run((s, ctx) =>
-      listDonation(
-        s,
-        {
-          food,
-          category,
-          diet,
-          qty: Number(qty),
-          unit,
-          preparedAt: fromLocalInput(prep),
-          storage,
-          handling,
-          address,
-          deadline: fromLocalInput(deadline),
-          description,
-          confirmed,
-        },
-        ctx,
-      ),
-    )
-    setError(err)
-    if (!err) setConfirmed(false)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setErr(null)
+    if (!food.trim()) return setErr('Enter what food it is.')
+    if (!(Number(qty) >= 1)) return setErr('Enter a quantity of at least 1.')
+    if (!prep || !deadline) return setErr('Enter the preparation time and collection deadline.')
+    if (new Date(deadline).getTime() <= Date.now()) return setErr('The collection deadline must be in the future.')
+    if (new Date(deadline) <= new Date(prep)) return setErr('The collection deadline must be after the preparation time.')
+    if (!confirmed) return setErr('Please confirm the details are accurate.')
+    setBusy(true)
+    let id = ''
+    const m = await act(async () => {
+      id = await api.createDonation({
+          food, category, diet, quantity: Number(qty), unit, prepared_at: localInputToIso(prep), storage, handling,
+          collection_deadline: localInputToIso(deadline), description: text, confirmed: true,
+          address: useOrgLoc ? org.address : loc.address, latitude: useOrgLoc ? org.latitude : loc.lat, longitude: useOrgLoc ? org.longitude : loc.lng,
+      })
+    })
+    setBusy(false)
+    if (m) setErr(m)
+    else onCreated(id)
   }
 
   return (
-    <div className="card">
-      <h2 className="font-serif text-lg font-bold text-forest">New donation</h2>
-
-      <label className="label" htmlFor="ai">
-        Describe the surplus in plain language (AI-assisted)
-      </label>
-      <textarea
-        id="ai"
-        rows={3}
-        className="field"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="e.g. 120 vegetarian lunch boxes prepared at 1 PM, collect before 5 PM"
-      />
-      <div className="flex flex-wrap gap-2 pt-2">
-        <button type="button" className="btn-outline" onClick={() => setText(SAMPLE_TEXT)}>
-          Use sample text
-        </button>
-        <button type="button" className="btn" onClick={extract} disabled={!text.trim()}>
-          Extract fields
-        </button>
+    <form onSubmit={submit} className="card" noValidate>
+      <label className="label !mt-0" htmlFor="dtext">Describe the surplus (optional)</label>
+      <textarea id="dtext" className="field min-h-[5rem]" value={text} onChange={(e) => setText(e.target.value)} placeholder={SAMPLE_TEXT} />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className="btn-outline" onClick={extract} disabled={!text.trim()}>Fill the form from this text</button>
+        <button type="button" className="btn-outline" onClick={() => setText(SAMPLE_TEXT)}>Use an example</button>
       </div>
-      {aiNote && (
-        <Muted className="mt-2">
-          Fields filled by the <b>rule-based fallback</b> (Gemini not connected). Please review every field.
-          {aiNote.notes.length > 0 && <span className="text-warn"> Check: {aiNote.notes.join(', ')}.</span>}
-        </Muted>
-      )}
+      <Muted className="mt-1">Uses simple built-in rules to read quantity, times and diet. It only fills the fields; you review everything below.</Muted>
+      {notes.length > 0 && <Notice tone="warn">Please double-check: {notes.join(', ')}.</Notice>}
 
-      <div className="mt-1 grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+      <div className="grid gap-x-3 sm:grid-cols-2">
         <div>
-          <label className="label" htmlFor="food">Food name</label>
-          <input id="food" className="field" value={food} onChange={(e) => setFood(e.target.value)} />
+          <label className="label" htmlFor="dfood">Food</label>
+          <input id="dfood" className="field" value={food} onChange={(e) => setFood(e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="cat">Category</label>
-          <select id="cat" className="field" value={category} onChange={(e) => setCategory(e.target.value as FoodCategory)}>
+          <label className="label" htmlFor="dcat">Category</label>
+          <select id="dcat" className="field" value={category} onChange={(e) => setCategory(e.target.value as FoodCategory)}>
             {FOOD_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
           </select>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="dqty">Quantity</label>
+            <input id="dqty" className="field" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="dunit">Unit</label>
+            <select id="dunit" className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
+              {UNITS.map((u) => <option key={u}>{u}</option>)}
+            </select>
+          </div>
+        </div>
         <div>
-          <label className="label" htmlFor="diet">Vegetarian / non-vegetarian</label>
-          <select id="diet" className="field" value={diet} onChange={(e) => setDiet(e.target.value as DietType)}>
-            <option>Vegetarian</option>
-            <option>Non-vegetarian</option>
+          <label className="label" htmlFor="ddiet">Veg / non-veg</label>
+          <select id="ddiet" className="field" value={diet} onChange={(e) => setDiet(e.target.value as DietType)}>
+            <option>Vegetarian</option><option>Non-vegetarian</option>
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="storage">Storage</label>
-          <select id="storage" className="field" value={storage} onChange={(e) => setStorage(e.target.value as Storage)}>
-            <option value="ambient">Ambient / covered</option>
-            <option value="refrigerated">Refrigerated</option>
+          <label className="label" htmlFor="dprep">Prepared at</label>
+          <input id="dprep" className="field" type="datetime-local" value={prep} onChange={(e) => setPrep(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="ddl">Collect before</label>
+          <input id="ddl" className="field" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="dstore">Storage</label>
+          <select id="dstore" className="field" value={storage} onChange={(e) => setStorage(e.target.value as Storage)}>
+            <option value="ambient">Room temperature</option><option value="refrigerated">Needs refrigeration</option>
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="qty">Quantity</label>
-          <input id="qty" type="number" min={1} className="field" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="unit">Unit</label>
-          <select id="unit" className="field" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            {UNITS.map((u) => <option key={u}>{u}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="prep">Prepared at</label>
-          <input id="prep" type="datetime-local" className="field" value={prep} onChange={(e) => setPrep(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="dl">Collection deadline</label>
-          <input id="dl" type="datetime-local" className="field" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <label className="label" htmlFor="dhand">Handling note (optional)</label>
+          <input id="dhand" className="field" value={handling} onChange={(e) => setHandling(e.target.value)} />
         </div>
       </div>
 
-      <label className="label" htmlFor="addr">Pickup location (demo coordinates fixed to a Jaipur restaurant; geocoding not connected)</label>
-      <input id="addr" className="field" value={address} onChange={(e) => setAddress(e.target.value)} />
-      <label className="label" htmlFor="handling">Handling information</label>
-      <input id="handling" className="field" value={handling} onChange={(e) => setHandling(e.target.value)} />
-      <label className="label" htmlFor="desc">Additional description</label>
-      <input id="desc" className="field" value={description} onChange={(e) => setDescription(e.target.value)} />
-
-      <label className="mt-4 flex items-start gap-2 text-sm text-ink">
-        <input type="checkbox" className="mt-1" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-        <span>
-          I reviewed every field. I understand the collection deadline is not a food-safety expiry and this app does not
-          certify food as safe.
-        </span>
+      <label className="mt-3 flex items-center gap-1.5 text-sm">
+        <input type="checkbox" checked={useOrgLoc} onChange={(e) => setUseOrgLoc(e.target.checked)} />
+        Pickup is at my organisation’s address ({org.address})
       </label>
+      {!useOrgLoc && <div className="mt-2"><LocationPicker value={loc} onChange={setLoc} /></div>}
 
-      <ErrorText>{error}</ErrorText>
-      <button type="button" className="btn mt-3" onClick={submit}>
-        Submit &amp; find matches
-      </button>
-    </div>
+      <label className="mt-4 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+        <span>I confirm these details are accurate. I understand N.E.S.T. does not certify that food is safe to eat.</span>
+      </label>
+      <ErrorText>{err}</ErrorText>
+      <button type="submit" className="btn mt-4" disabled={busy}>{busy ? 'Listing…' : 'List donation'}</button>
+    </form>
   )
 }

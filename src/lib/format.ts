@@ -1,4 +1,4 @@
-export const fmtTime = (t: number): string =>
+export const fmtTime = (t: string | number): string =>
   new Date(t).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
 
 /** Value for <input type="datetime-local"> in the user's local time zone. */
@@ -7,12 +7,7 @@ export function toLocalInput(t: number): string {
   return d.toISOString().slice(0, 16)
 }
 
-/** Parse a datetime-local value as local time. */
-export const fromLocalInput = (v: string): number => new Date(v).getTime()
+/** datetime-local value (local time) -> ISO string for the database. */
+export const localInputToIso = (v: string): string => new Date(v).toISOString()
 
-/** Random 4-digit handover code (1000-9999) using the browser CSPRNG. */
-export function newHandoverCode(): string {
-  const buf = new Uint32Array(1)
-  crypto.getRandomValues(buf)
-  return String(1000 + (buf[0] % 9000))
-}
+export const minutesLeft = (deadline: string | number, now: number): number => Math.round((new Date(deadline).getTime() - now) / 60_000)
