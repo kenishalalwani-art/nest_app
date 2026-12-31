@@ -1,153 +1,90 @@
-// Domain types for N.E.S.T. (Phase 1: local demo data, no backend).
-// These mirror the future Supabase tables so the Phase 2 migration is a straight mapping.
-
-export type Role = 'donor' | 'ngo' | 'volunteer' | 'admin'
-
 export const FOOD_CATEGORIES = ['Cooked meals', 'Bakery', 'Packaged food', 'Produce', 'Dairy'] as const
 export type FoodCategory = (typeof FOOD_CATEGORIES)[number]
-
 export const UNITS = ['portions', 'boxes', 'meals', 'plates', 'packets', 'kg'] as const
-
 export type DietType = 'Vegetarian' | 'Non-vegetarian'
 export type Storage = 'ambient' | 'refrigerated'
 export type Urgency = 'critical' | 'high' | 'medium' | 'low'
 export type Verification = 'pending' | 'verified' | 'rejected'
+export type Role = 'donor' | 'ngo' | 'volunteer' | 'admin'
 
-export type AllocationStatus =
-  | 'MATCHED'
-  | 'ACCEPTED'
-  | 'PICKUP ASSIGNED'
-  | 'COLLECTED'
-  | 'DELIVERED'
-  | 'REJECTED'
-  | 'CANCELLED'
-  | 'EXPIRED'
-  | 'FAILED DELIVERY'
+export const DONOR_SUBTYPES = ['Restaurant', 'Hotel', 'Canteen', 'Event venue', 'Hostel', 'Bakery', 'Other'] as const
+export const NGO_SUBTYPES = ['NGO', 'Shelter', 'Community kitchen', 'Orphanage', 'Old-age home', 'Other'] as const
 
-export type DonationStatus = AllocationStatus | 'LISTED' | 'EXPIRED / WINDOW MISSED'
-
+export interface Profile { id: string; full_name: string; role: Role; email: string | null }
+export interface Notice { id: string; title: string; message: string; is_read: boolean; created_at: string }
 export interface Organisation {
-  id: string
-  name: string
-  type: string
-  lat: number
-  lng: number
-  verification: Verification
-  categories: FoodCategory[]
-  capacity: number
-  vegOnly: boolean
-  coldStorage: boolean
+  id: string; name: string; organisation_type: 'donor' | 'ngo'; subtype: string | null; address: string | null; city: string | null
+  phone: string | null; latitude: number | null; longitude: number | null; verification: Verification
+  categories: string[]; capacity: number; vegetarian_only: boolean; has_cold_storage: boolean; created_at: string
+}
+export interface TimelineEvent { at: string; actor: string; what: string }
+
+export interface DonorMatch {
+  id: string; organisation_id: string; org_name: string; quantity: number; status: string; score: number | null
+  explanation: string | null; own_transport: boolean; volunteer_name: string | null
+}
+export interface DonorDonation {
+  id: string; food: string; category: FoodCategory; diet: DietType; quantity: number; unit: string; prepared_at: string
+  storage: Storage; handling: string | null; address: string; latitude: number | null; longitude: number | null
+  collection_deadline: string; description: string | null; status: string; created_at: string
+  matches: DonorMatch[]; events: TimelineEvent[]
+}
+export interface Offer {
+  id: string; quantity: number; status: string; score: number | null; explanation: string | null; own_transport: boolean
+  created_at: string; food: string; category: string; diet: string; unit: string; collection_deadline: string
+  pickup_address: string; pickup_lat: number | null; pickup_lng: number | null; donor_name: string | null
+  handover_code: string | null; volunteer_name: string | null
+}
+export interface Requirement { id: string; category: string; quantity: number; urgency: Urgency }
+export interface VolunteerRec {
+  id: string; latitude: number | null; longitude: number | null; available: boolean; verification: Verification; phone: string | null
+}
+export interface Task {
+  id: string; quantity: number; food: string; unit: string; collection_deadline: string; pickup_address: string
+  pickup_lat: number | null; pickup_lng: number | null; dropoff_name: string; dropoff_address: string | null
+  dropoff_lat: number | null; dropoff_lng: number | null; status?: string; created_at?: string
+}
+export interface AdminOrg {
+  id: string; name: string; type: string; subtype: string | null; address: string | null; verification: Verification
+  capacity: number; categories: string[]; owner_name: string; owner_email: string | null; created_at: string
+}
+export interface AdminVolunteer {
+  id: string; name: string; email: string | null; phone: string | null; verification: Verification; available: boolean; created_at: string
+}
+export interface AdminStats {
+  total_donations: number; portions_delivered: number; active_donations: number; pending_matches: number
+  successful_deliveries: number; failed_or_missed: number; organisations: number; verified_orgs: number
+  active_volunteers: number; unmet_requirement: number; users: number
+}
+export interface AttentionItem {
+  id: string; status: string; quantity: number; food: string; org_name: string; created_at: string; wrong_code_attempts: number | null
 }
 
-export interface Requirement {
-  id: string
-  orgId: string
-  category: FoodCategory
-  /** Portions still needed. Reduced when a delivery completes. */
-  qty: number
-  urgency: Urgency
+/** Result of get_workspace(): fields depend on the signed-in role. */
+export interface Workspace {
+  profile: Profile
+  notifications: Notice[]
+  organisation?: Organisation | null
+  donations?: DonorDonation[]
+  free_capacity?: number
+  requirements?: Requirement[]
+  offers?: Offer[]
+  volunteer?: VolunteerRec | null
+  open_tasks?: Task[]
+  my_tasks?: Task[]
+  stats?: AdminStats
+  by_status?: Record<string, number>
+  demand_by_category?: Record<string, number>
+  weekday_counts?: number[]
+  organisations?: AdminOrg[]
+  volunteers?: AdminVolunteer[]
+  attention?: AttentionItem[]
+  events?: TimelineEvent[]
 }
 
-export interface Volunteer {
-  id: string
-  name: string
-  lat: number
-  lng: number
-  available: boolean
+export interface RankRow {
+  org_id: string; org_name: string; eligible: boolean; reasons: string[]; total: number | null
+  s_urg: number | null; s_dist: number | null; s_qty: number | null; s_comp: number | null; s_cap: number | null
+  km: number | null; mins: number | null; max_alloc: number; free_cap: number; need: number; req_urgency: string | null
+  suggested: number; explanation: string | null
 }
-
-export interface Donation {
-  id: string
-  food: string
-  category: FoodCategory
-  diet: DietType
-  qty: number
-  unit: string
-  preparedAt: number
-  storage: Storage
-  handling: string
-  address: string
-  lat: number
-  lng: number
-  /** Collection deadline. This is NOT a food-safety expiry. */
-  deadline: number
-  description: string
-  createdAt: number
-  cancelled?: boolean
-}
-
-/** One allocation = one donation/recipient pair. The unit of matching, acceptance, pickup and delivery. */
-export interface Allocation {
-  id: string
-  donationId: string
-  orgId: string
-  qty: number
-  score: number
-  explanation: string
-  status: AllocationStatus
-  /** 'own' = NGO collects itself; otherwise a volunteer id; null = unassigned. */
-  courier: string | null
-  /** 4-digit handover code, set on acceptance. Visible to the recipient only. */
-  code: string | null
-  createdAt: number
-}
-
-export interface LogEntry {
-  t: number
-  actor: string
-  what: string
-  donationId?: string
-  allocationId?: string
-}
-
-export interface AppState {
-  role: Role
-  orgId: string
-  volId: string
-  selectedDonationId: string | null
-  seq: number
-  orgs: Organisation[]
-  reqs: Requirement[]
-  vols: Volunteer[]
-  dons: Donation[]
-  allocs: Allocation[]
-  log: LogEntry[]
-  /** SIMULATED weekday donation counts (Mon..Sun). Not real data. */
-  hist: number[]
-}
-
-export interface FactorScores {
-  urg: number
-  dist: number
-  qty: number
-  comp: number
-  cap: number
-}
-
-export interface RankedMatch {
-  org: Organisation
-  scores: FactorScores
-  total: number
-  km: number
-  mins: number
-  /** Max this recipient can take: min(donation qty, need, free capacity). */
-  maxAlloc: number
-  freeCapacity: number
-  need: number
-  requirement: Requirement | null
-  /** Greedy suggested split in score order. Donor may edit. */
-  suggested: number
-  explanation: string
-}
-
-export interface Ineligible {
-  org: Organisation
-  reasons: string[]
-}
-
-export interface RankResult {
-  ok: RankedMatch[]
-  no: Ineligible[]
-}
-
-export type Result = { ok: true; state: AppState } | { ok: false; error: string }

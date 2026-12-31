@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react'
+import { WEIGHT_LABELS } from '../lib/config'
 import { fmtTime } from '../lib/format'
-import type { FactorScores, LogEntry } from '../lib/types'
+import type { RankRow, TimelineEvent } from '../lib/types'
 
 export function StatusChip({ status }: { status: string }) {
-  const tone = /FAIL|EXPIRED|REJECT|CANCEL/.test(status)
+  const tone = /FAIL|EXPIRED|REJECT|CANCEL/i.test(status)
     ? 'bg-bad text-white'
-    : status === 'DELIVERED' || status === 'verified'
+    : /DELIVERED|verified/i.test(status)
       ? 'bg-ok text-white'
-      : 'bg-teal text-white'
+      : /pending/i.test(status)
+        ? 'bg-warn text-white'
+        : 'bg-teal text-white'
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${tone}`}>{status}</span>
 }
 
@@ -26,8 +29,12 @@ export function Muted({ children, className = '' }: { children: ReactNode; class
 
 export function ErrorText({ children }: { children?: ReactNode }) {
   if (!children) return null
+  return <div role="alert" className="mt-2 rounded-md border border-bad px-3 py-2 text-sm text-bad">{children}</div>
+}
+
+export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: ReactNode }) {
   return (
-    <div role="alert" className="mt-2 text-sm text-bad">
+    <div className={`my-3 rounded-lg border px-3 py-2.5 text-sm ${tone === 'warn' ? 'border-warn text-warn' : 'border-teal text-ink'}`}>
       {children}
     </div>
   )
@@ -51,41 +58,40 @@ export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   )
 }
 
-export function Timeline({ entries }: { entries: LogEntry[] }) {
+export function Spinner({ label = 'Loading…' }: { label?: string }) {
+  return <div className="py-16 text-center text-sm text-mute" role="status">{label}</div>
+}
+
+export function Timeline({ entries }: { entries: TimelineEvent[] }) {
   if (!entries.length) return <Muted>No events yet.</Muted>
   return (
     <ol className="space-y-1">
       {entries.map((l, i) => (
         <li key={i} className="border-l-2 border-line pl-2 text-xs text-mute">
-          {fmtTime(l.t)} · {l.actor} · <i>{l.what}</i>
+          {fmtTime(l.at)} · {l.actor} · <i>{l.what}</i>
         </li>
       ))}
     </ol>
   )
 }
 
-const FACTORS: { key: keyof FactorScores; label: string; weight: string }[] = [
-  { key: 'urg', label: 'Urgency', weight: '30%' },
-  { key: 'dist', label: 'Distance', weight: '25%' },
-  { key: 'qty', label: 'Quantity', weight: '20%' },
-  { key: 'comp', label: 'Category', weight: '15%' },
-  { key: 'cap', label: 'Capacity', weight: '10%' },
-]
-
-/** Per-factor score breakdown with bars. Scores are computed by the deterministic engine. */
-export function ScoreBreakdown({ scores }: { scores: FactorScores }) {
+/** Per-factor score breakdown. Scores are computed in the database; this only displays them. */
+export function ScoreBreakdown({ row }: { row: RankRow }) {
   return (
     <div className="my-2 grid grid-cols-5 gap-2">
-      {FACTORS.map((f) => (
-        <div key={f.key} className="text-[11px] text-mute">
-          <b className="block text-sm text-ink">{Math.round(scores[f.key])}</b>
-          {f.label}
-          <span className="block opacity-70">w {f.weight}</span>
-          <div className="mt-1 h-1.5 overflow-hidden rounded bg-line">
-            <div className="h-full bg-teal" style={{ width: `${Math.max(0, Math.min(100, scores[f.key]))}%` }} />
+      {WEIGHT_LABELS.map((f) => {
+        const v = row[f.key] ?? 0
+        return (
+          <div key={f.key} className="text-[11px] text-mute">
+            <b className="block text-sm text-ink">{Math.round(v)}</b>
+            {f.label}
+            <span className="block opacity-70">w {f.weight}%</span>
+            <div className="mt-1 h-1.5 overflow-hidden rounded bg-line">
+              <div className="h-full bg-teal" style={{ width: `${Math.max(0, Math.min(100, v))}%` }} />
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -93,10 +99,7 @@ export function ScoreBreakdown({ scores }: { scores: FactorScores }) {
 export function Bar({ label, value, max }: { label: string; value: number; max: number }) {
   return (
     <div className="mb-2">
-      <div className="flex justify-between text-sm text-mute">
-        <span>{label}</span>
-        <span>{value}</span>
-      </div>
+      <div className="flex justify-between text-sm text-mute"><span>{label}</span><span>{value}</span></div>
       <div className="mt-0.5 h-2 overflow-hidden rounded bg-line">
         <div className="h-full bg-teal" style={{ width: `${max > 0 ? (value / max) * 100 : 0}%` }} />
       </div>

@@ -1,138 +1,118 @@
 import { useState } from 'react'
-import { Bar as RBar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Bar, Empty, ErrorText, Muted, PageTitle, Stat, StatusChip } from '../components/ui'
-import { setVerification } from '../lib/commands'
+import { Bar, Empty, ErrorText, Muted, PageTitle, Spinner, Stat, StatusChip, Timeline } from '../components/ui'
+import { api } from '../lib/api'
 import { fmtTime } from '../lib/format'
-import { adminStats } from '../lib/status'
-import { useStore } from '../state/StoreProvider'
+import { useWorkspace } from '../state/workspace-context'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export default function AdminPage() {
-  const { state, run, reset } = useStore()
-  const [error, setError] = useState<string | null>(null)
-  const s = adminStats(state)
-
-  const forecast = Math.round(state.hist.reduce((a, b) => a + b, 0) / state.hist.length)
-  const chart = [
-    ...state.hist.map((v, i) => ({ day: DAYS[i], value: v, est: false })),
-    { day: 'Next', value: forecast, est: true },
-  ]
-  const maxStatus = Math.max(1, ...Object.values(s.byStatus))
-  const maxDemand = Math.max(1, ...Object.values(s.demandByCategory))
-
-  const cards: [string, number][] = [
-    ['Total donations', s.totalDonations],
-    ['Portions delivered', s.portionsDelivered],
-    ['Active donations', s.activeDonations],
-    ['Pending matches', s.pendingMatches],
-    ['Successful deliveries', s.successfulDeliveries],
-    ['Failed / missed', s.failedOrMissed],
-    ['Organisations', s.organisations],
-    ['Verified orgs', s.verifiedOrgs],
-    ['Active volunteers', s.activeVolunteers],
-    ['Unmet requirement (portions)', s.unmetRequirement],
-    ['Avg match time (s)', s.avgMatchSeconds],
-  ]
+  const { ws, act } = useWorkspace()
+  const [err, setErr] = useState<string | null>(null)
+  if (!ws || !ws.stats) return <Spinner />
+  const s = ws.stats
+  async function run(fn: () => Promise<unknown>) {
+    setErr(null)
+    const m = await act(fn)
+    if (m) setErr(m)
+  }
+  const orgs = ws.organisations ?? []
+  const vols = ws.volunteers ?? []
+  const byStatus = Object.entries(ws.by_status ?? {})
+  const demand = Object.entries(ws.demand_by_category ?? {})
+  const week = ws.weekday_counts ?? []
+  const maxWeek = Math.max(1, ...week)
 
   return (
     <>
-      <PageTitle title="Admin dashboard" sub="Live platform statistics computed from the demo records below." />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-        {cards.map(([label, v]) => <Stat key={label} value={v} label={label} />)}
+      <PageTitle title="Admin overview" sub="Live figures from the database." />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat value={s.portions_delivered} label="Portions delivered" />
+        <Stat value={s.total_donations} label="Donations" />
+        <Stat value={s.active_donations} label="Active donations" />
+        <Stat value={s.unmet_requirement} label="Unmet requirement" />
+        <Stat value={`${s.verified_orgs}/${s.organisations}`} label="Organisations verified" />
+        <Stat value={s.active_volunteers} label="Available volunteers" />
+        <Stat value={s.successful_deliveries} label="Deliveries completed" />
+        <Stat value={s.failed_or_missed} label="Failed or missed" />
       </div>
+      <ErrorText>{err}</ErrorText>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <h2 className="mb-2 mt-6 font-serif text-lg font-bold text-forest">Needs attention</h2>
+      {(ws.attention ?? []).length === 0 ? <Empty title="Nothing needs attention" /> : (
+        <div className="space-y-2">
+          {(ws.attention ?? []).map((a) => (
+            <div key={a.id} className="card flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <b>{a.quantity} · {a.food}</b> → {a.org_name}
+                <Muted>{fmtTime(a.created_at)}{a.wrong_code_attempts ? ` · ${a.wrong_code_attempts} wrong code attempts` : ''}</Muted>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusChip status={a.status} />
+                {!/FAIL|EXPIRED|CANCEL|REJECT|DELIVERED/.test(a.status) && (
+                  <button type="button" className="btn-outline" onClick={() => { if (window.confirm('Mark this delivery as failed?')) void run(() => api.adminFailMatch(a.id)) }}>Mark failed</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h2 className="mb-2 mt-6 font-serif text-lg font-bold text-forest">Organisations</h2>
+      {orgs.length === 0 ? <Empty title="No organisations yet" /> : (
+        <div className="space-y-2">
+          {orgs.map((o) => (
+            <div key={o.id} className="card flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <b>{o.name}</b> <span className="text-sm text-mute">({o.type}{o.subtype ? ` · ${o.subtype}` : ''})</span>
+                <Muted>{o.address} · {o.owner_name}{o.owner_email ? ` · ${o.owner_email}` : ''}</Muted>
+                {o.type === 'ngo' && <Muted>Capacity {o.capacity} · {o.categories.join(', ')}</Muted>}
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusChip status={o.verification} />
+                {o.verification !== 'verified' && <button type="button" className="btn" onClick={() => void run(() => api.setOrgVerification(o.id, 'verified'))}>Verify</button>}
+                {o.verification === 'pending' && <button type="button" className="btn-outline" onClick={() => void run(() => api.setOrgVerification(o.id, 'rejected'))}>Reject</button>}
+                {o.verification === 'verified' && <button type="button" className="btn-outline" onClick={() => void run(() => api.setOrgVerification(o.id, 'pending'))}>Revoke</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h2 className="mb-2 mt-6 font-serif text-lg font-bold text-forest">Volunteers</h2>
+      {vols.length === 0 ? <Empty title="No volunteer profiles yet" /> : (
+        <div className="space-y-2">
+          {vols.map((v) => (
+            <div key={v.id} className="card flex flex-wrap items-center justify-between gap-2">
+              <div><b>{v.name}</b><Muted>{v.email}{v.phone ? ` · ${v.phone}` : ''}</Muted></div>
+              <div className="flex items-center gap-2">
+                <StatusChip status={v.verification} />
+                {v.verification !== 'verified' && <button type="button" className="btn" onClick={() => void run(() => api.setVolunteerVerification(v.id, 'verified'))}>Verify</button>}
+                {v.verification === 'pending' && <button type="button" className="btn-outline" onClick={() => void run(() => api.setVolunteerVerification(v.id, 'rejected'))}>Reject</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className="card">
-          <h2 className="font-serif text-lg font-bold text-forest">Organisation verification</h2>
-          <ErrorText>{error}</ErrorText>
-          <ul className="mt-2 space-y-3">
-            {state.orgs.map((o) => (
-              <li key={o.id}>
-                <b>{o.name}</b> <StatusChip status={o.verification} />
-                <div className="flex flex-wrap gap-2">
-                  {o.verification !== 'verified' && (
-                    <button type="button" className="btn mt-1" onClick={() => setError(run((st, ctx) => setVerification(st, o.id, 'verified', ctx)))}>
-                      Verify
-                    </button>
-                  )}
-                  {o.verification !== 'rejected' && (
-                    <button type="button" className="btn-outline mt-1" onClick={() => setError(run((st, ctx) => setVerification(st, o.id, 'rejected', ctx)))}>
-                      Reject
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <h2 className="mb-2 font-serif text-lg font-bold text-forest">Donations by status</h2>
+          {byStatus.length === 0 ? <Muted>No donations yet.</Muted> : byStatus.map(([k, n]) => <Bar key={k} label={k} value={n} max={Math.max(...byStatus.map(([, x]) => x))} />)}
         </div>
-
         <div className="card">
-          <h2 className="font-serif text-lg font-bold text-forest">Donations by status (live)</h2>
-          <div className="mt-2">
-            {Object.keys(s.byStatus).length === 0 ? (
-              <Empty title="No donations yet" hint="Create one from the Donor workspace." />
-            ) : (
-              Object.entries(s.byStatus).map(([k, v]) => <Bar key={k} label={k} value={v} max={maxStatus} />)
-            )}
-          </div>
-          <h3 className="mb-1 mt-4 text-sm font-semibold text-forest">Open demand by category (portions)</h3>
-          {Object.keys(s.demandByCategory).length === 0 ? (
-            <Muted>No open requirements.</Muted>
-          ) : (
-            Object.entries(s.demandByCategory).map(([k, v]) => <Bar key={k} label={k} value={v} max={maxDemand} />)
-          )}
+          <h2 className="mb-2 font-serif text-lg font-bold text-forest">Open demand by category</h2>
+          {demand.length === 0 ? <Muted>No open requirements.</Muted> : demand.map(([k, n]) => <Bar key={k} label={k} value={n} max={Math.max(...demand.map(([, x]) => x))} />)}
         </div>
       </div>
-
       <div className="card mt-4">
-        <h2 className="font-serif text-lg font-bold text-forest">
-          Donations per weekday <span className="ml-1 rounded-full bg-warn px-2 py-0.5 text-xs font-medium text-white">simulated history + naive forecast</span>
-        </h2>
-        <div className="mt-3 h-52 w-full max-w-xl">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chart} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <XAxis dataKey="day" tick={{ fontSize: 12, fill: 'var(--mut)' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: 'var(--mut)' }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip
-                cursor={{ fill: 'var(--bd)', opacity: 0.4 }}
-                contentStyle={{ background: 'var(--card)', border: '1px solid var(--bd)', borderRadius: 8, color: 'var(--ink)' }}
-                formatter={(v) => [String(v), 'Donations (simulated)']}
-              />
-              <RBar dataKey="value" radius={[3, 3, 0, 0]}>
-                {chart.map((c) => (
-                  <Cell key={c.day} fill={c.est ? 'transparent' : 'var(--t)'} stroke={c.est ? 'var(--g)' : 'none'} strokeDasharray={c.est ? '4 3' : undefined} />
-                ))}
-              </RBar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-        <Muted>
-          Dashed bar = next-day estimate (~{forecast}), the plain mean of 7 <b>simulated</b> days. A 7-point demo series cannot
-          give a reliable real-world forecast; real trends appear once the database holds real donations.
-        </Muted>
+        <h2 className="mb-2 font-serif text-lg font-bold text-forest">Donations listed by weekday</h2>
+        {week.map((n, i) => <Bar key={DAYS[i]} label={DAYS[i]} value={n} max={maxWeek} />)}
+        <Muted>All-time counts. This is a small sample, not a trend.</Muted>
       </div>
-
       <div className="card mt-4">
-        <h2 className="font-serif text-lg font-bold text-forest">Audit log (latest)</h2>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[13px]">
-            <tbody>
-              {state.log.length === 0 ? (
-                <tr><td className="py-1.5 text-mute">No events</td></tr>
-              ) : (
-                state.log.slice(-10).reverse().map((l, i) => (
-                  <tr key={i} className="border-b border-line">
-                    <td className="whitespace-nowrap py-1.5 pr-3">{fmtTime(l.t)}</td>
-                    <td className="py-1.5 pr-3">{l.actor}</td>
-                    <td className="py-1.5">{l.what}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <button type="button" className="btn-outline mt-3" onClick={reset}>Reset demo data</button>
+        <h2 className="mb-2 font-serif text-lg font-bold text-forest">Recent activity</h2>
+        <Timeline entries={ws.events ?? []} />
       </div>
     </>
   )
