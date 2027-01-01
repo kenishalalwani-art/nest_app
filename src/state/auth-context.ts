@@ -7,7 +7,7 @@ export interface AuthState {
   ready: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   /** Returns { error } or { needsConfirmation } when the project requires email confirmation. */
-  signUp: (a: { email: string; password: string; fullName: string; role: Exclude<Role, 'admin'> }) => Promise<{ error?: string; needsConfirmation?: boolean }>
+  signUp: (a: { email: string; password: string; fullName: string; role: Exclude<Role, 'admin'>; profile?: Record<string, string> }) => Promise<{ error?: string; needsConfirmation?: boolean }>
   signOut: () => Promise<void>
   resetPassword: (email: string) => Promise<string | null>
   updatePassword: (password: string) => Promise<string | null>

@@ -88,3 +88,37 @@ export interface RankRow {
   km: number | null; mins: number | null; max_alloc: number; free_cap: number; need: number; req_urgency: string | null
   suggested: number; explanation: string | null
 }
+
+export interface DirectoryUser {
+  id: string; name: string; role: Role; email: string | null; created_at: string; org_id: string | null; vol_id: string | null; org_name: string | null
+  subtype: string | null; verification: Verification | null; address: string | null; phone: string | null; available: boolean | null
+}
+/** One donation x allocation row, as returned by the admin history functions. */
+export interface HistoryRow {
+  donation_id: string; food: string; category: string; unit: string; donation_qty: number; donation_created: string; collection_deadline: string
+  donation_status: string; donor_id: string; donor_name: string; donor_org: string
+  match_id: string | null; allocated_quantity: number | null; match_status: string | null; match_created: string | null; accepted_at: string | null
+  ngo_user_id: string | null; ngo_name: string | null; delivery_status: string | null; collected_at: string | null; delivered_at: string | null
+  vol_user_id: string | null; vol_name: string | null
+}
+export interface Directory {
+  users: DirectoryUser[]
+  donations: Pick<HistoryRow, 'donation_id' | 'food' | 'category' | 'unit' | 'donation_qty' | 'donation_created' | 'collection_deadline' | 'donation_status' | 'donor_id' | 'donor_name' | 'donor_org'>[]
+  allocations: HistoryRow[]
+}
+export interface UserProfileData {
+  profile: { id: string; full_name: string; role: Role; email: string | null; created_at: string; last_sign_in_at: string | null; email_confirmed: boolean }
+  organisation: Organisation | null
+  volunteer: (VolunteerRec & { created_at?: string }) | null
+  stats: Record<string, number>
+  rows: HistoryRow[]
+  row_total: number
+  requirements: { id: string; category: string; quantity: number; urgency: Urgency; created_at: string }[]
+}
+export interface AvailableDonation {
+  id: string; food: string; category: string; diet: string; quantity: number; unit: string; collection_deadline: string; storage: string
+  donor_name: string; km: number; mins: number; score: number; max_alloc: number
+}
+export interface PublicImpact {
+  portions_delivered: number; deliveries_completed: number; donations_listed: number; verified_organisations: number; verified_volunteers: number
+}

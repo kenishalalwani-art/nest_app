@@ -41,11 +41,11 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         return error ? readable(error.message) : null
       },
-      signUp: async ({ email, password, fullName, role }) => {
+      signUp: async ({ email, password, fullName, role, profile }) => {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim(), role }, emailRedirectTo: `${window.location.origin}/login` },
+          options: { data: { ...profile, full_name: fullName.trim(), role }, emailRedirectTo: `${window.location.origin}/login` },
         })
         if (error) return { error: readable(error.message) }
         // Supabase returns an obfuscated user with no identities when the email is already registered.

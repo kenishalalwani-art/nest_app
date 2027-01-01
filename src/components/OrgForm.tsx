@@ -3,19 +3,22 @@ import type { FormEvent } from 'react'
 import { api, errorMessage } from '../lib/api'
 import { DONOR_SUBTYPES, FOOD_CATEGORIES, NGO_SUBTYPES } from '../lib/types'
 import type { Organisation } from '../lib/types'
+import { useAuth } from '../state/auth-context'
 import { useWorkspace } from '../state/workspace-context'
-import LocationPicker from './LocationPicker'
 import type { Loc } from './LocationPicker'
+import LazyPicker from './LazyPicker'
 import { ErrorText } from './ui'
 
 /** Create or edit the signed-in user's organisation (donor or NGO). */
 export default function OrgForm({ kind, org, onDone }: { kind: 'donor' | 'ngo'; org?: Organisation | null; onDone?: () => void }) {
   const { act } = useWorkspace()
+  const { session } = useAuth()
+  const meta = (session?.user.user_metadata ?? {}) as Record<string, string | undefined>
   const subtypes = kind === 'donor' ? DONOR_SUBTYPES : NGO_SUBTYPES
-  const [name, setName] = useState(org?.name ?? '')
-  const [subtype, setSubtype] = useState(org?.subtype ?? subtypes[0])
-  const [phone, setPhone] = useState(org?.phone ?? '')
-  const [city, setCity] = useState(org?.city ?? '')
+  const [name, setName] = useState(org?.name ?? meta.org_name ?? '')
+  const [subtype, setSubtype] = useState(org?.subtype ?? meta.subtype ?? subtypes[0])
+  const [phone, setPhone] = useState(org?.phone ?? meta.phone ?? '')
+  const [city, setCity] = useState(org?.city ?? meta.city ?? '')
   const [loc, setLoc] = useState<Loc>({ lat: org?.latitude ?? null, lng: org?.longitude ?? null, address: org?.address ?? '' })
   const [cats, setCats] = useState<string[]>(org?.categories ?? [])
   const [capacity, setCapacity] = useState(String(org?.capacity ?? ''))
@@ -48,7 +51,7 @@ export default function OrgForm({ kind, org, onDone }: { kind: 'donor' | 'ngo'; 
   }
 
   return (
-    <form onSubmit={submit} className="card" noValidate>
+    <form onSubmit={submit} className="card !p-6" noValidate>
       <label className="label !mt-0" htmlFor="oname">{kind === 'donor' ? 'Business / organisation name' : 'Organisation name'}</label>
       <input id="oname" className="field" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="grid gap-x-3 sm:grid-cols-3">
@@ -68,7 +71,7 @@ export default function OrgForm({ kind, org, onDone }: { kind: 'donor' | 'ngo'; 
         </div>
       </div>
       <div className="label">Location</div>
-      <LocationPicker value={loc} onChange={setLoc} />
+      <LazyPicker value={loc} onChange={setLoc} />
       {kind === 'ngo' && (
         <>
           <fieldset className="mt-3">
