@@ -1,6 +1,6 @@
 // Thin typed wrappers over the database functions. All business rules live in Postgres (supabase/migrations).
 import { supabase } from './supabase'
-import type { RankRow, Workspace } from './types'
+import type { AvailableDonation, Directory, PublicImpact, RankRow, UserProfileData, Workspace } from './types'
 
 /** Calls a database function and turns database errors into readable Error messages. */
 async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
@@ -42,5 +42,10 @@ export const api = {
   setOrgVerification: (org: string, status: string) => rpc('set_org_verification', { p_org: org, p_status: status }),
   setVolunteerVerification: (vol: string, status: string) => rpc('set_volunteer_verification', { p_volunteer: vol, p_status: status }),
   adminFailMatch: (match: string) => rpc('admin_fail_match', { p_match: match }),
+  adminDirectory: () => rpc<Directory>('admin_directory'),
+  adminUserProfile: (id: string) => rpc<UserProfileData>('admin_user_history', { p_user: id }),
+  updateDonation: (p: Record<string, unknown>) => rpc('update_donation', { p }),
+  ngoAvailable: () => rpc<AvailableDonation[]>('ngo_available_donations'),
+  publicImpact: () => rpc<PublicImpact>('public_impact'),
   markNotificationsRead: () => rpc('mark_notifications_read'),
 }

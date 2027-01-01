@@ -5,28 +5,30 @@ import { HOUR } from '../lib/config'
 import { localInputToIso, toLocalInput } from '../lib/format'
 import { parseDonationText, SAMPLE_TEXT } from '../lib/parser'
 import { FOOD_CATEGORIES, UNITS } from '../lib/types'
-import type { DietType, FoodCategory, Organisation, Storage } from '../lib/types'
+import type { DietType, DonorDonation, FoodCategory, Organisation, Storage } from '../lib/types'
+import { useToast } from '../state/toast-context'
 import { useWorkspace } from '../state/workspace-context'
-import LocationPicker from './LocationPicker'
 import type { Loc } from './LocationPicker'
+import LazyPicker from './LazyPicker'
 import { ErrorText, Muted, Notice } from './ui'
 
-export default function DonationForm({ org, onCreated }: { org: Organisation; onCreated: (id: string) => void }) {
+export default function DonationForm({ org, onCreated, edit }: { org: Organisation; onCreated: (id: string) => void; edit?: DonorDonation }) {
   const { act, now } = useWorkspace()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(edit?.description ?? '')
   const [notes, setNotes] = useState<string[]>([])
-  const [food, setFood] = useState('')
-  const [category, setCategory] = useState<FoodCategory>('Cooked meals')
-  const [diet, setDiet] = useState<DietType>('Vegetarian')
-  const [qty, setQty] = useState('')
-  const [unit, setUnit] = useState<string>('portions')
-  const [prep, setPrep] = useState(toLocalInput(now - HOUR))
-  const [deadline, setDeadline] = useState(toLocalInput(now + 4 * HOUR))
-  const [storage, setStorage] = useState<Storage>('ambient')
-  const [handling, setHandling] = useState('')
+  const [food, setFood] = useState(edit?.food ?? '')
+  const [category, setCategory] = useState<FoodCategory>(edit?.category ?? 'Cooked meals')
+  const [diet, setDiet] = useState<DietType>(edit?.diet ?? 'Vegetarian')
+  const [qty, setQty] = useState(edit ? String(edit.quantity) : '')
+  const [unit, setUnit] = useState<string>(edit?.unit ?? 'portions')
+  const [prep, setPrep] = useState(toLocalInput(edit ? Date.parse(edit.prepared_at) : now - HOUR))
+  const [deadline, setDeadline] = useState(toLocalInput(edit ? Date.parse(edit.collection_deadline) : now + 4 * HOUR))
+  const [storage, setStorage] = useState<Storage>(edit?.storage ?? 'ambient')
+  const [handling, setHandling] = useState(edit?.handling ?? '')
   const [loc, setLoc] = useState<Loc>({ lat: org.latitude, lng: org.longitude, address: org.address ?? '' })
   const [useOrgLoc, setUseOrgLoc] = useState(true)
   const [confirmed, setConfirmed] = useState(false)
+  const toast = useToast()
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -56,19 +58,20 @@ export default function DonationForm({ org, onCreated }: { org: Organisation; on
     setBusy(true)
     let id = ''
     const m = await act(async () => {
-      id = await api.createDonation({
-          food, category, diet, quantity: Number(qty), unit, prepared_at: localInputToIso(prep), storage, handling,
-          collection_deadline: localInputToIso(deadline), description: text, confirmed: true,
-          address: useOrgLoc ? org.address : loc.address, latitude: useOrgLoc ? org.latitude : loc.lat, longitude: useOrgLoc ? org.longitude : loc.lng,
-      })
+      const payload = {
+        food, category, diet, quantity: Number(qty), unit, prepared_at: localInputToIso(prep), storage, handling,
+        collection_deadline: localInputToIso(deadline), description: text, confirmed: true,
+        address: useOrgLoc ? org.address : loc.address, latitude: useOrgLoc ? org.latitude : loc.lat, longitude: useOrgLoc ? org.longitude : loc.lng,
+      }
+      if (edit) { await api.updateDonation({ ...payload, id: edit.id }); id = edit.id } else id = await api.createDonation(payload)
     })
     setBusy(false)
     if (m) setErr(m)
-    else onCreated(id)
+    else { toast.push(edit ? 'Donation updated.' : 'Donation listed.'); onCreated(id) }
   }
 
   return (
-    <form onSubmit={submit} className="card" noValidate>
+    <form onSubmit={submit} className="card !p-6" noValidate>
       <label className="label !mt-0" htmlFor="dtext">Describe the surplus (optional)</label>
       <textarea id="dtext" className="field min-h-[5rem]" value={text} onChange={(e) => setText(e.target.value)} placeholder={SAMPLE_TEXT} />
       <div className="mt-2 flex flex-wrap gap-2">
@@ -131,14 +134,14 @@ export default function DonationForm({ org, onCreated }: { org: Organisation; on
         <input type="checkbox" checked={useOrgLoc} onChange={(e) => setUseOrgLoc(e.target.checked)} />
         Pickup is at my organisation’s address ({org.address})
       </label>
-      {!useOrgLoc && <div className="mt-2"><LocationPicker value={loc} onChange={setLoc} /></div>}
+      {!useOrgLoc && <div className="mt-2"><LazyPicker value={loc} onChange={setLoc} /></div>}
 
       <label className="mt-4 flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
         <span>I confirm these details are accurate. I understand N.E.S.T. does not certify that food is safe to eat.</span>
       </label>
       <ErrorText>{err}</ErrorText>
-      <button type="submit" className="btn mt-4" disabled={busy}>{busy ? 'Listing…' : 'List donation'}</button>
+      <button type="submit" className="btn mt-4" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save changes' : 'List donation'}</button>
     </form>
   )
 }

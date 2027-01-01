@@ -58,7 +58,7 @@ export default function WorkspaceProvider({ children }: { children: ReactNode })
   }, [])
 
   const value = useMemo<WorkspaceState>(
-    () => ({ ws: userId ? ws : null, loading: userId ? loading : false, error, now, refresh, act }),
+    () => ({ ws: userId && ws && ws.profile.id === userId ? ws : null, loading: userId ? loading : false, error, now, refresh, act }),
     [ws, loading, error, now, refresh, act, userId],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>

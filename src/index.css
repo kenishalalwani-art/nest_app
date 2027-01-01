@@ -2,38 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
-/* N.E.S.T. design tokens: forest green, warm cream, muted teal. Light by default, dark follows the OS. */
+/* NEST design tokens: dark editorial. Calm sage + warm ivory on near-black green. */
 :root {
-  --bg: #f6f1e4;
-  --card: #fffdf6;
-  --ink: #1c2b24;
-  --mut: #5d6b63;
-  --g: #1f4d3a;
-  --btn: #1f4d3a;
-  --t: #4f8f8b;
-  --bd: #ddd5be;
-  --warn: #b4541a;
-  --ok: #1f7a4d;
-  --bad: #a63232;
-  --hero: linear-gradient(135deg, #1f4d3a, #2f6b5a);
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111a16;
-    --card: #1a2520;
-    --ink: #ece8da;
-    --mut: #9fb0a6;
-    --g: #7cc4a0;
-    --btn: #2d6a50;
-    --t: #6fb3ae;
-    --bd: #2f3d36;
-    --warn: #e29a5f;
-    --ok: #6fcf9b;
-    --bad: #e27a7a;
-    --hero: linear-gradient(135deg, #17372a, #1f4d45);
-    color-scheme: dark;
-  }
+  --bg: 16 18 16;
+  --surface: 23 27 24;
+  --card: 29 36 31;
+  --elev: 37 45 39;
+  --ink: 242 240 232;
+  --ivory: 242 240 232;
+  --mut: 167 174 165;
+  --sage: 157 190 159;
+  --bd: 46 55 47;
+  --warn: 217 161 91;
+  --ok: 143 201 160;
+  --bad: 224 122 114;
+  color-scheme: dark;
 }
 
 html,
@@ -41,31 +24,89 @@ body,
 #root {
   min-height: 100%;
 }
+html {
+  scroll-behavior: smooth;
+}
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: rgb(var(--sage));
+  color: #101210;
+}
+h1,
+h2,
+h3 {
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center rounded-md bg-btn px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-[#101210] transition duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ivory disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
   }
   .btn-outline {
-    @apply inline-flex items-center justify-center rounded-md border border-forest bg-transparent px-4 py-2 text-sm font-medium text-forest transition hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-transparent px-5 py-2.5 text-sm font-medium text-ink transition duration-200 hover:border-sage hover:text-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage disabled:opacity-50;
   }
   .btn-danger {
-    @apply inline-flex items-center justify-center rounded-md bg-bad px-4 py-2 text-sm font-medium text-white transition hover:opacity-90;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-bad bg-transparent px-5 py-2.5 text-sm font-medium text-bad transition duration-200 hover:bg-bad hover:text-[#101210] disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply !px-3.5 !py-1.5 !text-xs;
   }
   .field {
-    @apply w-full rounded-md border border-line bg-cream px-3 py-2 text-sm text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal;
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-mute/70 transition focus:border-sage focus:outline-none focus:ring-1 focus:ring-sage;
   }
   .label {
-    @apply mb-1 mt-3 block text-xs font-medium text-mute;
+    @apply mb-1.5 mt-4 block text-xs font-medium uppercase tracking-wider text-mute;
   }
   .card {
-    @apply rounded-xl border border-line bg-card p-4;
+    @apply rounded-2xl border border-line bg-card p-5;
+  }
+  .card-hover {
+    @apply transition duration-200 hover:-translate-y-0.5 hover:border-sage/60 hover:bg-elev;
+  }
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-[0.2em] text-sage;
+  }
+  .skeleton {
+    @apply relative overflow-hidden rounded-lg bg-elev;
+  }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/5 to-transparent;
+    animation: shimmer 1.4s infinite;
+  }
+  .grain {
+    background-image: radial-gradient(rgba(242, 240, 232, 0.05) 1px, transparent 1px);
+    background-size: 3px 3px;
+  }
+}
+
+/* Leaflet on a dark UI */
+.leaflet-container {
+  background: rgb(var(--surface));
+  border-radius: 1rem;
+  font-family: inherit;
+}
+.leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.55) brightness(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
