@@ -10,12 +10,13 @@ The suggested split is greedy by score: each NGO gets min(quantity left, open ne
 
 Assessment: urgency already has the largest weight. Raising it would mostly reorder close scores; it does not change who is eligible.
 A more targeted improvement is to split by need, not by rank alone, so a critical-need NGO is not starved when a closer NGO absorbs the whole donation.
-The weights are design choices, not validated values. **No scoring change was made.** A future change would only affect new rankings:
-existing rows in `matches` store their own score snapshot, and `create_matches` re-checks eligibility and the per-NGO cap itself rather than trusting a score.
+The weights are design choices, not validated values and were NOT changed. Migration 0011 changes only the suggested split: it is now filled
+in order of open-need urgency (critical, high, medium, low, none), then score. Ranking order, scores, eligibility and caps are unchanged.
+Existing rows in `matches` store their own score snapshot, and `create_matches` re-checks eligibility and the per-NGO cap itself, so the donor can still adjust every quantity.
 
 ## Deleted NGO requirements (E)
 Deleting a requirement removes its row; delivering food also reduces it to 0. Before migration 0010 nothing recorded it.
-Since 0010, posting or removing a requirement writes a `status_events` row ("Requirement posted/removed: N portions of X (urgency)"),
+Since migration 0010, posting or removing a requirement writes a `status_events` row ("Requirement posted/removed: N portions of X (urgency)"),
 shown in the NGO's own history and the admin user profile. Earlier deletions cannot be recovered and nothing was back-filled.
 
 ## Expired collections (D)
