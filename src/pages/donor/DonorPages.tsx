@@ -5,7 +5,7 @@ import DataTable from '../../components/DataTable'
 import DonationDetail from '../../components/DonationDetail'
 import DonationForm from '../../components/DonationForm'
 import OrgForm from '../../components/OrgForm'
-import { Empty, Muted, PageSkeleton, PageTitle, Section, Stat, StatusChip } from '../../components/ui'
+import { Empty, Muted, Notice, PageSkeleton, PageTitle, Section, Stat, StatusChip } from '../../components/ui'
 import { fmtTime } from '../../lib/format'
 import { ACTIVE_DONATION, ACTIVE_MATCH } from '../../lib/status'
 import type { DonorDonation } from '../../lib/types'
@@ -70,14 +70,16 @@ export function DonorDonations() {
   const [editing, setEditing] = useState<DonorDonation | null>(null)
   if (!ws) return <PageSkeleton />
   if (!org) return <Setup />
-  const adding = params.get('new') === '1'
+  const approved = org.verification === 'verified'
+  const adding = approved && params.get('new') === '1'
   const list = donations.filter((d) => ACTIVE_DONATION.includes(d.status))
   const sel = donations.find((d) => d.id === selected) ?? null
   const canEdit = (d: DonorDonation) => ['LISTED', 'EXPIRED / WINDOW MISSED'].includes(d.status) && !d.matches.some((m) => ACTIVE_MATCH.includes(m.status))
   return (
     <>
       <PageTitle title="My donations" sub="Active donations. Finished ones move to Donation History."
-        action={<button type="button" className="btn" onClick={() => { setEditing(null); setParams(adding ? {} : { new: '1' }) }}><Plus size={16} /> {adding ? 'Close form' : 'List surplus food'}</button>} />
+        action={<button type="button" className="btn" disabled={!approved} onClick={() => { setEditing(null); setParams(adding ? {} : { new: '1' }) }}><Plus size={16} /> {adding ? 'Close form' : 'List surplus food'}</button>} />
+      {!approved && <div className="mb-6"><Notice tone="warn">{org.verification === 'rejected' ? 'Your organisation was not approved, so you cannot list donations. Contact an administrator.' : 'Your organisation is waiting for admin approval. You can list donations once it is approved.'}</Notice></div>}
       {adding && !editing && <div className="mb-6"><DonationForm org={org} onCreated={(id) => { setParams({}); setSelected(id) }} /></div>}
       {editing && <div className="mb-6"><h2 className="mb-3 text-xl text-ivory">Edit donation</h2><DonationForm org={org} edit={editing} onCreated={(id) => { setEditing(null); setSelected(id) }} /></div>}
       {list.length === 0 ? <Empty title="No active donations" hint="Listed food appears here with its status and recommended recipients." /> : (
@@ -93,7 +95,7 @@ export function DonorDonations() {
       )}
       {sel && ACTIVE_DONATION.concat('EXPIRED / WINDOW MISSED').includes(sel.status) && (
         <>
-          {canEdit(sel) && <div className="mt-3"><button type="button" className="btn-outline btn-sm" onClick={() => { setParams({}); setEditing(sel) }}>Edit details</button></div>}
+          {approved && canEdit(sel) && <div className="mt-3"><button type="button" className="btn-outline btn-sm" onClick={() => { setParams({}); setEditing(sel) }}>Edit details</button></div>}
           <DonationDetail key={sel.id} donation={sel} />
         </>
       )}

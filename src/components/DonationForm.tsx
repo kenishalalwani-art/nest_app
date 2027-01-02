@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api } from '../lib/api'
+import { api, extractDonationAI } from '../lib/api'
 import { HOUR } from '../lib/config'
 import { localInputToIso, toLocalInput } from '../lib/format'
 import { parseDonationText, SAMPLE_TEXT } from '../lib/parser'
@@ -31,8 +31,29 @@ export default function DonationForm({ org, onCreated, edit }: { org: Organisati
   const toast = useToast()
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [engine, setEngine] = useState<'ai' | 'rules' | null>(null)
 
-  function extract() {
+  async function extract() {
+    setReading(true)
+    const ai = await extractDonationAI(text)
+    setReading(false)
+    if (ai) {
+      const now = Date.now()
+      if (ai.food) setFood(ai.food)
+      if (ai.quantity) setQty(String(ai.quantity))
+      if (ai.unit && (UNITS as readonly string[]).includes(ai.unit)) setUnit(ai.unit)
+      if (ai.diet === 'Vegetarian' || ai.diet === 'Non-vegetarian') setDiet(ai.diet)
+      if (ai.category && (FOOD_CATEGORIES as readonly string[]).includes(ai.category)) setCategory(ai.category as typeof category)
+      if (ai.storage === 'ambient' || ai.storage === 'refrigerated') setStorage(ai.storage)
+      if (ai.handling) setHandling(ai.handling)
+      if (ai.hours_since_prepared !== null && ai.hours_since_prepared >= 0) setPrep(toLocalInput(now - ai.hours_since_prepared * HOUR))
+      if (ai.hours_until_deadline !== null && ai.hours_until_deadline > 0) setDeadline(toLocalInput(now + ai.hours_until_deadline * HOUR))
+      setNotes(['everything (read with AI, suggestions only)'])
+      setEngine('ai')
+      return
+    }
+    setEngine('rules')
     const p = parseDonationText(text, Date.now())
     if (p.food) setFood(p.food)
     if (p.qty) setQty(String(p.qty))
@@ -75,10 +96,10 @@ export default function DonationForm({ org, onCreated, edit }: { org: Organisati
       <label className="label !mt-0" htmlFor="dtext">Describe the surplus (optional)</label>
       <textarea id="dtext" className="field min-h-[5rem]" value={text} onChange={(e) => setText(e.target.value)} placeholder={SAMPLE_TEXT} />
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className="btn-outline" onClick={extract} disabled={!text.trim()}>Fill the form from this text</button>
+        <button type="button" className="btn-outline" onClick={extract} disabled={!text.trim() || reading}>{reading ? 'Reading…' : 'Fill the form from this text'}</button>
         <button type="button" className="btn-outline" onClick={() => setText(SAMPLE_TEXT)}>Use an example</button>
       </div>
-      <Muted className="mt-1">Uses simple built-in rules to read quantity, times and diet. It only fills the fields; you review everything below.</Muted>
+      <Muted className="mt-1">{engine === 'ai' ? 'Read with AI.' : engine === 'rules' ? 'AI reading is unavailable, so simple built-in rules were used.' : 'Reads quantity, times and diet from your text.'} It only fills the fields; you review everything below.</Muted>
       {notes.length > 0 && <Notice tone="warn">Please double-check: {notes.join(', ')}.</Notice>}
 
       <div className="grid gap-x-3 sm:grid-cols-2">
