@@ -49,3 +49,16 @@ export const api = {
   publicImpact: () => rpc<PublicImpact>('public_impact'),
   markNotificationsRead: () => rpc('mark_notifications_read'),
 }
+
+export interface AiDonationFields {
+  food: string | null; quantity: number | null; unit: string | null; category: string | null; diet: string | null
+  storage: string | null; handling: string | null; hours_until_deadline: number | null; hours_since_prepared: number | null
+}
+/** Optional AI reading of donation text. Returns null when the AI is unavailable so callers can use the rule-based parser. */
+export async function extractDonationAI(text: string): Promise<AiDonationFields | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('extract-donation', { body: { text } })
+    if (error || !data || typeof data !== 'object' || 'error' in data) return null
+    return data as AiDonationFields
+  } catch { return null }
+}
