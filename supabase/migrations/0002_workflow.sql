@@ -63,10 +63,6 @@ returns double precision language sql immutable set search_path = '' as $$
     cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lng2 - lng1) / 2), 2)));
 $$;
 
-create or replace function public._uid() returns uuid language sql stable set search_path = '' as $$
-  select (select auth.uid());
-$$;
-
 create or replace function public._need_user() returns uuid language plpgsql stable set search_path = '' as $$
 declare u uuid := (select auth.uid());
 begin
@@ -366,7 +362,6 @@ begin
     raise exception 'This donation already has an active allocation.';
   end if;
   if p_alloc is null or jsonb_typeof(p_alloc) <> 'object' then raise exception 'Allocation must be an object of organisation id to quantity.'; end if;
-  -- every requested organisation must be currently eligible
   for v_key in select jsonb_object_keys(p_alloc) loop
     if not exists (select 1 from public._rank(p_donation) x where x.eligible and x.org_id::text = v_key) then
       raise exception 'An organisation in your allocation is not eligible for this donation.';
@@ -375,7 +370,7 @@ begin
   for r in select * from public._rank(p_donation) x where x.eligible order by x.total desc loop
     v_qty := coalesce((p_alloc ->> r.org_id::text)::numeric, 0)::int;
     if (p_alloc ->> r.org_id::text) is not null and (p_alloc ->> r.org_id::text)::numeric <> v_qty then
-      raise exception '% : allocation must be a whole number.', r.org_name;
+      raise exception '%: allocation must be a whole number.', r.org_name;
     end if;
     if v_qty < 0 or v_qty > r.max_alloc then
       raise exception '%: allocation must be between 0 and %.', r.org_name, r.max_alloc;
